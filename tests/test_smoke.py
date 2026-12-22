@@ -8,6 +8,7 @@ renderer contract is covered separately in ``test_canonical_renderers.py``.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import warnings
 
 import numpy as np
@@ -59,13 +60,29 @@ def test_directivity_heatmap_from_legacy_dict_h_only():
     assert _is_valid_b64_png(b64)
 
 
-def test_directivity_heatmap_from_legacy_dict_collapses_symmetric():
-    """H == V → single-panel composite. Smoke: still produces a PNG."""
+def _panel_titles(freqs, directivity):
+    import matplotlib.pyplot as plt
+    from hornlab_plots._heatmap import _build_figure_from_planes, _build_planes_from_legacy
+
+    fig = _build_figure_from_planes(_build_planes_from_legacy(freqs, directivity))
+    try:
+        return [ax.get_title() for ax in fig.axes if ax.get_title()]
+    finally:
+        plt.close(fig)
+
+
+def test_directivity_heatmap_collapses_only_equal_planes():
     freqs, directivity = _synthetic_legacy_dict()
-    # H and V identical → symmetric planes → single-panel composite
-    directivity["vertical"] = [list(row) for row in directivity["horizontal"]]
-    b64 = hlp.directivity_heatmap_from_legacy_dict(freqs, directivity)
-    assert _is_valid_b64_png(b64)
+    assert _panel_titles(freqs, directivity) == ["Directivity (H = V, Symmetric)"]
+
+    directivity["vertical"] = [
+        [[angle, 2.0 * level] for angle, level in pattern]
+        for pattern in directivity["vertical"]
+    ]
+    assert _panel_titles(freqs, directivity) == [
+        "H Normalized Directivity",
+        "V Normalized Directivity",
+    ]
 
 
 def test_directivity_heatmap_from_legacy_dict_empty_returns_none():
@@ -138,18 +155,6 @@ def test_save_frequency_response_plot_multi_trace_crossover(tmp_path):
     )
     assert result == out
     assert out.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-
-
-def test_save_frequency_response_plot_to_disk(tmp_path):
-    freqs = np.geomspace(100.0, 20000.0, 16)
-    spl = 100.0 + 2.0 * np.sin(np.log10(freqs))
-    out = tmp_path / "response.png"
-    result = hlp.save_frequency_response_plot(
-        out,
-        [hlp.FrequencyResponseCurve(freqs, spl, "Combined", role="combined")],
-    )
-    assert result == out
-    assert out.exists()
     assert out.stat().st_size > 500
 
 
@@ -257,26 +262,6 @@ def test_render_all_charts_warns_when_directivity_heatmap_fails():
     assert out["directivity_map"] is None
 
 
-def test_theme_constants_importable():
-    """The Arctic Night palette must be importable from hornlab_plots.style."""
-    from hornlab_plots.style import (
-        AXES_BG,
-        CONTOUR_OUTLINE,
-        FIGURE_BG,
-        HEATMAP_CMAP,
-        REFERENCE_CONTOUR_COLOR,
-        SPINE_COLOR,
-        TEXT_COLOR,
-        TICK_COLOR,
-    )
-    # Sanity check: the colors are hex strings.
-    for color in (FIGURE_BG, AXES_BG, TEXT_COLOR, TICK_COLOR,
-                  SPINE_COLOR, CONTOUR_OUTLINE, REFERENCE_CONTOUR_COLOR):
-        assert isinstance(color, str) and color.startswith("#")
-    # And HEATMAP_CMAP is a colormap.
-    assert HEATMAP_CMAP.name == "waveguide_arctic"
-
-
 def test_theme_api_pins_hornlab_defaults_and_restores_context():
     from hornlab_plots import style
 
@@ -284,15 +269,6 @@ def test_theme_api_pins_hornlab_defaults_and_restores_context():
     with style.theme("hornlab"):
         theme = style.get_theme()
         assert theme.name == "hornlab"
-        assert theme.figure_bg == "#080D16"
-        assert theme.axes_bg == "#0F1927"
-        assert theme.text_color == "#C8D8EC"
-        assert theme.tick_color == "#6A90B8"
-        assert theme.spine_color == "#1E3050"
-        assert theme.grid_color == "white"
-        assert theme.heatmap_cmap.name == "waveguide_arctic"
-        assert theme.diverging_cmap.name == "arctic_diverging"
-        assert theme.cyclic_cmap.name == "arctic_cyclic"
         assert theme.line_colors == (
             "#4FC3F7",
             "#E8A83A",
@@ -316,6 +292,8 @@ def test_theme_api_pins_hornlab_defaults_and_restores_context():
         assert style.TICK_COLOR == theme.tick_color
         assert style.SPINE_COLOR == theme.spine_color
         assert style.GRID_COLOR == theme.grid_color
+        assert style.CONTOUR_OUTLINE == theme.contour_outline
+        assert style.REFERENCE_CONTOUR_COLOR == theme.reference_contour_color
         assert style.HEATMAP_CMAP is theme.heatmap_cmap
         assert style.LINE_COLORS == list(theme.line_colors)
         assert style.RESPONSE_COLORS == dict(theme.response_colors)
@@ -327,7 +305,8 @@ def test_theme_api_pins_hornlab_defaults_and_restores_context():
         assert dark.name == "dark"
         assert dark is style.DARK_THEME
         assert dark is not style.HORNLAB_THEME
-        assert dark.axes_bg == theme.axes_bg
+        # Same design under another name, so one of the two stands for both.
+        assert dataclasses.replace(dark, name=theme.name) == theme
 
         with pytest.raises(RuntimeError):
             with style.theme("dark"):

@@ -39,12 +39,13 @@ def test_display_range_reaches_preparation_and_mesh(reference_level):
 
 
 @pytest.mark.parametrize("api", ["legacy", "file"])
-@pytest.mark.parametrize("reference_level", [-3.0, -6.0, -9.0, -12.0])
-def test_public_map_apis_forward_display_range(monkeypatch, tmp_path, api, reference_level):
+def test_public_map_apis_forward_display_range(monkeypatch, tmp_path, api):
     captured = []
     prepare = heatmap.prepare_heatmap_data
     render = heatmap.render_single_heatmap
-    display_range = (reference_level * 5, 0.0)
+    # Not the default contour, and not a range that follows from it.
+    reference_level = -12.0
+    display_range = (-45.0, 0.0)
 
     def capture_prepare(*args, **kwargs):
         assert kwargs["display_range_db"] == display_range
@@ -53,6 +54,7 @@ def test_public_map_apis_forward_display_range(monkeypatch, tmp_path, api, refer
 
     def capture_render(*args, **kwargs):
         assert kwargs["display_range_db"] == display_range
+        assert kwargs["reference_level"] == reference_level
         captured.append("render")
         return render(*args, **kwargs)
 

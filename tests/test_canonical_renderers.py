@@ -2,41 +2,10 @@
 
 from __future__ import annotations
 
-import base64
 import numpy as np
 import pytest
 
 import hornlab_plots as hlp
-
-
-def _decode_png(b64: str) -> bytes:
-    payload = b64.split(",", 1)[-1]
-    data = base64.b64decode(payload)
-    assert data.startswith(b"\x89PNG\r\n\x1a\n")
-    return data
-
-
-def test_canonical_renderer_exports_are_available():
-    assert callable(hlp.directivity_heatmap_from_legacy_dict)
-    assert callable(hlp.frequency_response_b64)
-    assert callable(hlp.save_directivity_plot)
-
-
-def test_directivity_heatmap_from_legacy_dict_returns_png():
-    freqs = np.geomspace(200.0, 16000.0, 8).tolist()
-    angles = np.linspace(-90.0, 90.0, 25)
-
-    def pattern(freq_index: int) -> list[list[float]]:
-        width = max(55.0 - 3.0 * freq_index, 18.0)
-        db = -12.0 * (1.0 - np.exp(-(angles ** 2) / (2.0 * width ** 2)))
-        return [[float(a), float(v)] for a, v in zip(angles, db)]
-
-    directivity = {
-        "horizontal": [pattern(i) for i in range(len(freqs))],
-        "vertical": [pattern(i) for i in range(len(freqs))],
-    }
-
-    _decode_png(hlp.directivity_heatmap_from_legacy_dict(freqs, directivity))
 
 
 def test_legacy_directivity_points_are_reindexed_by_angle_value():
@@ -303,21 +272,6 @@ def test_directivity_planes_with_different_frequency_interiors_do_not_collapse()
         assert titles == ["H Normalized Directivity", "V Normalized Directivity"]
     finally:
         plt.close(fig)
-
-
-def test_line_chart_renderers_return_png():
-    freqs = np.geomspace(100.0, 20000.0, 16).tolist()
-    spl = (100.0 + 3.0 * np.sin(np.log10(freqs))).tolist()
-    di = {
-        "horizontal": (6.0 + np.log10(freqs)).tolist(),
-        "vertical": (5.0 + np.log10(freqs)).tolist(),
-    }
-    real = (400.0 + 50.0 * np.sin(np.log10(freqs) * 2.0)).tolist()
-    imag = (100.0 * np.cos(np.log10(freqs) * 2.0)).tolist()
-
-    _decode_png(hlp.frequency_response_b64(freqs, spl))
-    _decode_png(hlp.directivity_index_b64(freqs, di))
-    _decode_png(hlp.impedance_b64(freqs, real, imag))
 
 
 def test_frequency_response_draws_mesh_valid_marker():

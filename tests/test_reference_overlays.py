@@ -13,7 +13,8 @@ import hornlab_plots as hlp
 from hornlab_plots import style
 
 
-THEME_NAMES = sorted(style.BUILTIN_THEMES)
+# "dark" is "hornlab" under another name; test_smoke holds the two equal.
+THEME_NAMES = sorted(set(style.BUILTIN_THEMES) - {"dark"})
 FREQUENCIES = [100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0]
 
 

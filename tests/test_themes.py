@@ -199,25 +199,15 @@ def test_all_expected_themes_registered():
 
 
 @pytest.mark.parametrize("name", THEME_NAMES)
-def test_theme_colors_parse_via_matplotlib(name):
-    """Every color must be matplotlib-parseable (hex or named, e.g. "white")."""
+def test_theme_colors_and_colormaps_are_usable(name):
+    """Parseable colors (hex or named, e.g. "white"), a full cycle, real colormaps."""
     theme = style.get_theme(name)
     for color in _iter_theme_colors(theme):
         rgb = mcolors.to_rgb(color)  # raises ValueError on junk
         assert len(rgb) == 3
         assert mcolors.to_hex(color).startswith("#")
-
-
-@pytest.mark.parametrize("name", THEME_NAMES)
-def test_theme_cycle_has_at_least_six_colors(name):
-    theme = style.get_theme(name)
     assert len(theme.line_colors) >= 6
     assert len(theme.palette) >= 6
-
-
-@pytest.mark.parametrize("name", THEME_NAMES)
-def test_theme_colormaps_are_colormaps(name):
-    theme = style.get_theme(name)
     for cmap in (theme.heatmap_cmap, theme.diverging_cmap, theme.cyclic_cmap):
         assert isinstance(cmap, Colormap)
 

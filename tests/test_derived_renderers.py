@@ -20,11 +20,6 @@ from hornlab_plots.derived import (
 )
 
 
-def test_derived_renderer_exports_are_available():
-    assert callable(hlp.save_directivity_power_plot)
-    assert callable(hlp.save_beamwidth_plot)
-
-
 def test_save_directivity_power_plot_to_disk(tmp_path):
     freqs = np.geomspace(100.0, 20000.0, 30)
     di = 5.0 + 4.0 * np.log10(freqs / 100.0)
