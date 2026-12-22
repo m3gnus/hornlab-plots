@@ -361,9 +361,3 @@ def test_legacy_grid_helpers_match_wg():
     ticks = hlp.preferred_frequency_ticks(100.0, 1000.0)
     for expected in (100, 200, 300, 400, 500, 600, 700, 800, 900, 1000):
         assert any(abs(t - expected) < 1e-3 for t in ticks), f"missing tick {expected} in {ticks}"
-
-
-def test_templates_export_no_public_presets():
-    import hornlab_plots.templates as templates
-
-    assert templates.__all__ == []

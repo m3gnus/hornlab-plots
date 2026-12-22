@@ -12,6 +12,7 @@ Breaking (public API; take at least a minor version at release):
   private phase helpers (`_flatten_phase_for_display`, `_phase_propagation_sign`,
   `_passband_weights`, `_weighted_linfit`) are removed. Waveguide Generator, the
   only caller, references and draws phase itself through `chart_spec_b64`.
+- The empty `hornlab_plots.templates` namespace is removed.
 
 Added:
 
