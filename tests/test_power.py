@@ -93,6 +93,38 @@ def test_hemisphere_cosine_pattern_includes_silent_rear():
     )
 
 
+@pytest.mark.parametrize("rotation_deg", [0.0, 200.0])
+def test_uneven_azimuth_samples_are_weighted_by_their_own_width(rotation_deg):
+    """One loud direction on an uneven azimuth grid, worked out by hand.
+
+    The cells around azimuths 0, 60, 180 and 270 are 75, 90, 105 and 90 degrees
+    wide, the first one reaching across the wrap. Equal widths would give the
+    loud sample 90 degrees. Turning grid and field together changes nothing.
+    """
+    theta = np.array([0.0, 90.0, 180.0])
+    phi = np.array([0.0, 60.0, 180.0, 270.0])
+    pressure = np.ones((1, 3, 4), dtype=np.complex128)
+    pressure[0, 1, 0] = 2.0
+    widths_deg = np.array([75.0, 90.0, 105.0, 90.0])
+
+    turned = (phi + rotation_deg) % 360.0
+    order = np.argsort(turned)
+    metrics = hlp.sphere_power_metrics(
+        pressure[:, :, order], theta, turned[order], distance_m=1.0
+    )
+
+    # The equatorial band runs from 45 to 135 deg, so it is sqrt(2) tall.
+    np.testing.assert_allclose(
+        metrics["sphere_weights_sr"][1],
+        np.sqrt(2.0) * np.deg2rad(widths_deg[order]),
+        rtol=1.0e-12,
+    )
+    expected_power = (4.0 * np.pi + 3.0 * np.sqrt(2.0) * np.deg2rad(75.0)) / (
+        2.0 * 1.2041 * 343.0
+    )
+    np.testing.assert_allclose(metrics["acoustic_power_w"], expected_power, rtol=1.0e-12)
+
+
 def test_flat_theta_major_and_gridded_inputs_match():
     theta = np.linspace(0.0, 180.0, 37)
     phi = np.arange(0.0, 360.0, 30.0)
@@ -182,10 +214,14 @@ def test_full_cap_endpoints_are_still_accepted(theta_max):
         hlp.PARTIAL_CAP_POWER_NOTE if theta_max == 90.0 else hlp.FULL_SPHERE_POWER_NOTE
     )
     assert metrics["method"] == expected_note
+    assert metrics["approximation"] == expected_note
 
 
-@pytest.mark.parametrize("theta_max", [60.0, 90.0, 120.0, 180.0])
+@pytest.mark.parametrize("theta_max", [60.0, 89.99, 90.0, 120.0, 180.0])
 def test_declared_cap_integrates_only_the_sampled_solid_angle(theta_max):
+    # The defect this guards: a 0..60 deg cap (pi sr) used to be classified as
+    # a hemisphere and its final band stretched to 90 deg, doubling the solid
+    # angle and overstating radiated power by 3.01 dB.
     theta, phi = _cap_axes(theta_max, n_theta=181)
     pressure_value = 0.5 + 0.0j
     pressure = np.full((2, theta.size, phi.size), pressure_value, dtype=np.complex128)
@@ -218,45 +254,11 @@ def test_declared_cap_integrates_only_the_sampled_solid_angle(theta_max):
         10.0 * np.log10(4.0 * np.pi / cap_sr),
         atol=1.0e-12,
     )
-
-
-@pytest.mark.parametrize("theta_max", [60.0, 90.0, 120.0, 180.0])
-def test_declared_cap_description_matches_coverage(theta_max):
-    theta, phi = _cap_axes(theta_max, n_theta=61)
-    pressure = np.ones((1, theta.size, phi.size), dtype=np.complex128)
-
-    metrics = hlp.sphere_power_metrics(
-        pressure, theta, phi, distance_m=1.0, cap_theta_max_deg=theta_max
-    )
-
     expected_note = (
         hlp.FULL_SPHERE_POWER_NOTE if theta_max == 180.0 else hlp.PARTIAL_CAP_POWER_NOTE
     )
     assert metrics["method"] == expected_note
     assert metrics["approximation"] == expected_note
-
-
-def test_undeclared_hemisphere_description_includes_silent_rear():
-    theta, phi = _cap_axes(90.0)
-    pressure = np.ones((1, theta.size, phi.size), dtype=np.complex128)
-    metrics = hlp.sphere_power_metrics(pressure, theta, phi, distance_m=1.0)
-    assert metrics["method"] == hlp.PARTIAL_CAP_POWER_NOTE
-    assert metrics["approximation"] == hlp.PARTIAL_CAP_POWER_NOTE
-
-
-def test_partial_cap_power_is_not_the_silently_enlarged_hemisphere_power():
-    # The defect this guards: the 0..60 deg cap used to be classified as a
-    # hemisphere and its final band stretched to 90 deg, doubling the solid
-    # angle and overstating radiated power by 3.01 dB.
-    theta, phi = _cap_axes(60.0, n_theta=61)
-    pressure = np.ones((1, theta.size, phi.size), dtype=np.complex128)
-
-    metrics = hlp.sphere_power_metrics(
-        pressure, theta, phi, distance_m=1.0, cap_theta_max_deg=60.0
-    )
-
-    np.testing.assert_allclose(metrics["solid_angle_sum_sr"], np.pi, rtol=1.0e-12)
-    assert metrics["solid_angle_sum_sr"] < 2.0 * np.pi
 
 
 def test_declared_cap_must_match_the_sampled_endpoint():
