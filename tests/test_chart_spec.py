@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -85,9 +86,17 @@ def test_polar_spec_renders_png():
     _png(hlp.chart_spec_b64(spec, theme="classic"))
 
 
-def test_empty_spec_draws_nothing():
-    assert hlp.chart_spec_b64({"series": []}) is None
-    assert hlp.chart_spec_b64({"series": [{"x": [100, 200], "y": [None, None]}]}) is None
+@pytest.fixture(autouse=True)
+def _close_figures():
+    yield
+    plt.close("all")
+
+
+@pytest.mark.parametrize("series", [[], [{"x": [100, 200], "y": [None, None]}]])
+def test_empty_spec_draws_nothing_and_leaves_no_figure_open(series):
+    open_before = set(plt.get_fignums())
+    assert hlp.chart_spec_b64({"series": series}) is None
+    assert set(plt.get_fignums()) == open_before
 
 
 @pytest.mark.parametrize("bad", [
@@ -146,21 +155,11 @@ def test_marked_points_get_hollow_markers():
 def test_costly_or_malformed_specs_are_refused_quickly_without_leaking_figures(spec):
     import time
 
-    import matplotlib.pyplot as plt
-
     open_before = set(plt.get_fignums())
     started = time.perf_counter()
     with pytest.raises(ValueError):
         hlp.chart_spec_b64(spec)
     assert time.perf_counter() - started < 2.0
-    assert set(plt.get_fignums()) == open_before
-
-
-def test_an_empty_chart_leaves_no_figure_open():
-    import matplotlib.pyplot as plt
-
-    open_before = set(plt.get_fignums())
-    assert hlp.chart_spec_b64({"series": [{"x": [100, 200], "y": [None, None]}]}) is None
     assert set(plt.get_fignums()) == open_before
 
 
@@ -175,8 +174,6 @@ def test_an_empty_chart_leaves_no_figure_open():
 ])
 def test_the_renderer_bounds_counts_itself(spec):
     import time
-
-    import matplotlib.pyplot as plt
 
     open_before = set(plt.get_fignums())
     started = time.perf_counter()
@@ -239,8 +236,6 @@ def test_beam_map_draws_the_forward_hemisphere_with_phi_counter_clockwise():
     _sphere_spec("beam_map", range_db=0),
 ])
 def test_spherical_specs_are_checked(bad):
-    import matplotlib.pyplot as plt
-
     open_before = set(plt.get_fignums())
     with pytest.raises(ValueError):
         hlp.chart_spec_b64(bad)
@@ -268,9 +263,7 @@ def test_beam_map_fills_the_disc_when_theta_stops_short_of_90():
     assert radii.max() == pytest.approx(90.0)
 
 
-def test_balloon_floor_is_lifted_off_the_page_and_a_dense_grid_stays_quick():
-    import time
-
+def test_balloon_floor_is_lifted_off_the_page_and_a_dense_grid_stays_bounded():
     from matplotlib.colors import to_rgba
 
     from hornlab_plots.style import resolve_theme
@@ -285,7 +278,13 @@ def test_balloon_floor_is_lifted_off_the_page_and_a_dense_grid_stays_quick():
     theta = np.linspace(0, 180, 361).tolist()
     phi = np.linspace(0, 360, 554, endpoint=False).tolist()
     dense = {"kind": "balloon", "theta_deg": theta, "phi_deg": phi, "levels_db": [[-t / 6 for _ in phi] for t in theta]}
-    started = time.perf_counter()
+    fig = build_chart_spec_figure(dense, theme="classic")
+    surface = fig.axes[0].collections[0]
+    # Drawing every sample (about 200,000 faces) took 13 s.
+    assert 10_000 < len(surface.get_facecolor()) <= 30_000
+    # Thinning keeps both poles: 1 at 0 dB in front, the 0.1 core behind.
+    forward, side, up = surface._vec[:3]
+    poles = forward[np.hypot(side, up) < 1e-9]
+    assert poles.max() == pytest.approx(1.0)
+    assert poles.min() == pytest.approx(-0.1)
     _png(hlp.chart_spec_b64(dense, theme="classic"))
-    # It was 13 s before the face budget; a few seconds allows a loaded machine.
-    assert time.perf_counter() - started < 6.0
