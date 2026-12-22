@@ -23,3 +23,8 @@ Changed:
 
 - Legend and twin-axis styling are shared helpers (`_themed_legend`,
   `_style_twin_axis`); the canonical PNGs are byte-identical.
+
+Fixed:
+
+- `sphere_power_metrics` accepts a `cap_theta_max_deg` within rounding (1e-6 deg)
+  of 90 or 180 deg, and treats it as that endpoint as it does without one.

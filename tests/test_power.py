@@ -187,7 +187,7 @@ def _cap_axes(theta_max: float, n_theta: int = 7) -> tuple[np.ndarray, np.ndarra
     return np.linspace(0.0, theta_max, n_theta), np.arange(0.0, 360.0, 30.0)
 
 
-@pytest.mark.parametrize("theta_max", [30.0, 60.0, 89.0, 120.0, 150.0, 179.0])
+@pytest.mark.parametrize("theta_max", [30.0, 60.0, 89.0, 89.9999, 120.0, 150.0, 179.0])
 def test_partial_cap_is_refused_without_a_declared_coverage(theta_max):
     theta, phi = _cap_axes(theta_max)
     pressure = np.ones((1, theta.size, phi.size), dtype=np.complex128)
@@ -259,6 +259,22 @@ def test_declared_cap_integrates_only_the_sampled_solid_angle(theta_max):
     )
     assert metrics["method"] == expected_note
     assert metrics["approximation"] == expected_note
+
+
+@pytest.mark.parametrize("endpoint", [90.0, 180.0])
+@pytest.mark.parametrize("offset_deg", [-0.5e-6, 0.5e-6])
+def test_declared_endpoint_within_the_angle_tolerance_is_that_endpoint(endpoint, offset_deg):
+    theta, phi = _cap_axes(endpoint + offset_deg, n_theta=181)
+    pressure = np.ones((1, theta.size, phi.size), dtype=np.complex128)
+
+    implicit = hlp.sphere_power_metrics(pressure, theta, phi, distance_m=1.0)
+    declared = hlp.sphere_power_metrics(
+        pressure, theta, phi, distance_m=1.0, cap_theta_max_deg=endpoint + offset_deg
+    )
+
+    assert declared["solid_angle_coverage_fraction"] == endpoint / 180.0
+    assert declared["solid_angle_sum_sr"] == implicit["solid_angle_sum_sr"]
+    np.testing.assert_array_equal(declared["acoustic_power_w"], implicit["acoustic_power_w"])
 
 
 def test_declared_cap_must_match_the_sampled_endpoint():

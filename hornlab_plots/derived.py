@@ -106,6 +106,14 @@ def _sphere_grid_from_pressure(pressure_complex, theta_deg, phi_deg):
     return gridded, theta_axis, phi_axis
 
 
+def _canonical_theta_upper(theta_upper_deg):
+    """90.0 or 180.0 when the angle is that endpoint within tolerance, else None."""
+    for endpoint in (90.0, 180.0):
+        if abs(theta_upper_deg - endpoint) <= _SPHERE_ANGLE_TOLERANCE_DEG:
+            return endpoint
+    return None
+
+
 def _cap_coverage_fraction(theta_upper_deg):
     """Share of the whole sphere a cap of half-angle ``theta_upper_deg`` covers.
 
@@ -115,10 +123,9 @@ def _cap_coverage_fraction(theta_upper_deg):
     would otherwise make a hemisphere report 0.49999999999999994.
     """
     upper = float(theta_upper_deg)
-    if abs(upper - 180.0) <= _SPHERE_ANGLE_TOLERANCE_DEG:
-        return 1.0
-    if abs(upper - 90.0) <= _SPHERE_ANGLE_TOLERANCE_DEG:
-        return 0.5
+    canonical = _canonical_theta_upper(upper)
+    if canonical is not None:
+        return canonical / 180.0
     return float(0.5 * (1.0 - np.cos(np.deg2rad(upper))))
 
 
@@ -171,11 +178,8 @@ def _sphere_cell_weights_sr(theta_deg, phi_deg, *, cap_theta_max_deg=None):
         # No coverage was declared, so only the two endpoints that state their
         # own coverage are accepted. Never widen the final band past the last
         # sample: that invents radiation in directions nobody solved for.
-        if abs(theta_last_deg - 90.0) <= _SPHERE_ANGLE_TOLERANCE_DEG:
-            theta_upper_deg = 90.0
-        elif abs(theta_last_deg - 180.0) <= _SPHERE_ANGLE_TOLERANCE_DEG:
-            theta_upper_deg = 180.0
-        else:
+        theta_upper_deg = _canonical_theta_upper(theta_last_deg)
+        if theta_upper_deg is None:
             raise ValueError(
                 "sphere theta axis must end at 90 deg (hemisphere) or 180 deg "
                 f"(full sphere); it ends at {theta_last_deg:g} deg. Pass "
@@ -199,7 +203,9 @@ def _sphere_cell_weights_sr(theta_deg, phi_deg, *, cap_theta_max_deg=None):
                 f"theta sample {theta_last_deg:g} deg; the cap is only "
                 "integrated over directions that were actually sampled"
             )
-        theta_upper_deg = cap_upper_deg
+        # A declared hemisphere or full sphere closes on the exact endpoint
+        # too, so its bands add up to the coverage it reports.
+        theta_upper_deg = _canonical_theta_upper(cap_upper_deg) or cap_upper_deg
     theta_edges_deg = np.empty(theta.size + 1, dtype=np.float64)
     theta_edges_deg[0] = 0.0
     theta_edges_deg[-1] = theta_upper_deg
