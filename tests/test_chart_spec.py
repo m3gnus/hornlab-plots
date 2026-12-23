@@ -263,8 +263,9 @@ def test_beam_map_fills_the_disc_when_theta_stops_short_of_90():
     assert radii.max() == pytest.approx(90.0)
 
 
-def test_balloon_floor_is_lifted_off_the_page_and_a_dense_grid_stays_bounded():
+def test_balloon_floor_is_lifted_off_the_page_and_a_dense_grid_stays_bounded(monkeypatch):
     from matplotlib.colors import to_rgba
+    from mpl_toolkits.mplot3d import art3d
 
     from hornlab_plots.style import resolve_theme
 
@@ -278,12 +279,20 @@ def test_balloon_floor_is_lifted_off_the_page_and_a_dense_grid_stays_bounded():
     theta = np.linspace(0, 180, 361).tolist()
     phi = np.linspace(0, 360, 554, endpoint=False).tolist()
     dense = {"kind": "balloon", "theta_deg": theta, "phi_deg": phi, "levels_db": [[-t / 6 for _ in phi] for t in theta]}
+    drawn = []
+
+    class Recorded(art3d.Poly3DCollection):
+        def __init__(self, verts, *args, **kwargs):
+            drawn.append(np.concatenate([np.asarray(face) for face in verts]))
+            super().__init__(verts, *args, **kwargs)
+
+    monkeypatch.setattr(art3d, "Poly3DCollection", Recorded)
     fig = build_chart_spec_figure(dense, theme="classic")
     surface = fig.axes[0].collections[0]
     # Drawing every sample (about 200,000 faces) took 13 s.
     assert 10_000 < len(surface.get_facecolor()) <= 30_000
     # Thinning keeps both poles: 1 at 0 dB in front, the 0.1 core behind.
-    forward, side, up = surface._vec[:3]
+    forward, side, up = drawn[0].T
     poles = forward[np.hypot(side, up) < 1e-9]
     assert poles.max() == pytest.approx(1.0)
     assert poles.min() == pytest.approx(-0.1)
